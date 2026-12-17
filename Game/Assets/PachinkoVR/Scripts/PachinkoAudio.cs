@@ -4,11 +4,59 @@ using UnityEngine;
 
 namespace PachinkoVR
 {
-    /// Small procedural audio layer so the prototype has feedback before final assets exist.
+    /// Classic and timed music share one volume. All gameplay cues share a separate bus.
     [RequireComponent(typeof(AudioSource))]
     public class PachinkoAudio : MonoBehaviour
     {
-        AudioSource source;
+        AudioSource source,classic,rush;
+        bool musicPaused;
+        AudioClip arrival;
+        public void PortalAppears(){
+            source.pitch=1;
+            source.PlayOneShot(arrival,.82f);
+        }
+        public void BeginRush(){
+            musicPaused=false;classic.Pause();rush.Play();
+        }
+        public void PauseRush(bool pause){
+            if(pause==musicPaused)return;
+            musicPaused=pause;
+            if(pause)rush.Pause();else rush.UnPause();
+        }
+        public void EndRush(){
+            rush.Stop();musicPaused=false;classic.UnPause();
+            Play("buzzer",369.99f,.40f,.48f,Wave.Triangle,.22f);
+        }
+        public void Countdown(int second){
+            Play("count"+second,870+(5-second)*109,.145f,.6f,Wave.Sine,.08f);
+        }
+        const string MusicKey="pig.volume.music",FxKey="pig.volume.fx";
+        int savedMusic,savedFx;
+        public int MusicLevel {get;private set;}
+        public int FxLevel {get;private set;}
+        public static int NextLevel(int level,int previous,int delta){
+            if(delta==0)return level>0?0:Mathf.Clamp(previous,1,10);
+            return Mathf.Clamp(level+delta,0,10);
+        }
+        public void Adjust(bool bgm,int delta){
+            if(bgm){
+                if(MusicLevel>0)savedMusic=MusicLevel;
+                MusicLevel=NextLevel(MusicLevel,savedMusic,delta);
+            }else{
+                if(FxLevel>0)savedFx=FxLevel;
+                FxLevel=NextLevel(FxLevel,savedFx,delta);
+            }
+            ApplyLevels();
+            PlayerPrefs.SetInt(MusicKey,MusicLevel);PlayerPrefs.SetInt(FxKey,FxLevel);
+            PlayerPrefs.SetInt(MusicKey+".restore",savedMusic);
+            PlayerPrefs.SetInt(FxKey+".restore",savedFx);
+            PlayerPrefs.Save();
+        }
+        void ApplyLevels(){
+            source.volume=.69f*FxLevel/10f;
+            classic.volume=.43f*MusicLevel/10f;
+            rush.volume=.48f*MusicLevel/10f;
+        }
         readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>();
         readonly System.Random rng = new System.Random(19);
 
@@ -17,36 +65,24 @@ namespace PachinkoVR
             source = GetComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 0.35f;
-            source.volume = 0.55f;
 
-            var ambient = new GameObject("AmbientHum").AddComponent<AudioSource>();
-            ambient.transform.SetParent(transform, false);
-            ambient.loop = true;
-            ambient.playOnAwake = false;
-            ambient.spatialBlend = 0f;
-            ambient.volume = 0.10f;
-            ambient.clip = BuildAmbientClip();
-            ambient.Play();
-        }
 
-        AudioClip BuildAmbientClip()
-        {
-            const int rate = 22050;
-            const int seconds = 2;
-            int samples = rate * seconds;
-            var data = new float[samples];
-            for (int i = 0; i < samples; i++)
-            {
-                float t = i / (float)rate;
-                float fade = Mathf.Min(1f, t / 0.15f) * Mathf.Min(1f, (seconds - t) / 0.15f);
-                double v = Math.Sin(2.0 * Math.PI * 55.0 * t) * 0.35
-                         + Math.Sin(2.0 * Math.PI * 110.0 * t) * 0.12
-                         + Math.Sin(2.0 * Math.PI * 220.0 * t) * 0.04;
-                data[i] = (float)(v * fade * 0.25);
+            AudioSource Track(string name,string file,bool repeat){
+                var track=new GameObject(name).AddComponent<AudioSource>();
+                track.transform.SetParent(transform,false);
+                track.playOnAwake=false;track.loop=repeat;track.spatialBlend=0;
+                track.clip=Resources.Load<AudioClip>("Gifts/"+file);
+                return track;
             }
-            var clip = AudioClip.Create("ambient_hum", samples, 1, rate, false);
-            clip.SetData(data, 0);
-            return clip;
+            classic=Track("Classic music","ClassicSwing",true);
+            rush=Track("Portal music","PortalRush",false);
+            arrival=Resources.Load<AudioClip>("Gifts/DoorChime");
+            MusicLevel=Mathf.Clamp(PlayerPrefs.GetInt(MusicKey,PlayerPrefs.GetInt("pig.hum.off")!=0?0:6),0,10);
+            FxLevel=Mathf.Clamp(PlayerPrefs.GetInt(FxKey,PlayerPrefs.GetInt("pig.fx.off")!=0?0:8),0,10);
+            savedMusic=Mathf.Clamp(PlayerPrefs.GetInt(MusicKey+".restore",6),1,10);
+            savedFx=Mathf.Clamp(PlayerPrefs.GetInt(FxKey+".restore",8),1,10);
+            ApplyLevels();
+            classic.Play();
         }
 
         public void Inlet(float speed)
@@ -62,6 +98,26 @@ namespace PachinkoVR
         public void Lose() => Play("lose", 150f, 0.25f, 0.25f, Wave.Sine, 0.10f);
         public void Plastic() => Play("clack", 430f, 0.048f, 0.23f, Wave.Triangle, 0.18f);
         public void Card() => Play("card", 520f, 0.12f, 0.35f, Wave.Square, 0.05f);
+        static readonly float[] scaleTones={523.25f,659.25f,784f,987.77f,1046.5f};
+        public void Bell(int i)=>Play("bell"+i,scaleTones[i],.38f,.32f,Wave.Sine,.14f);
+        public void Cannon(bool impact){
+            string key=impact?"pirate.impact":"pirate.shot";
+            if(!cache.TryGetValue(key,out var clip)){
+                const int hz=44100;
+                var data=new float[hz/2];
+                var noise=new System.Random(741);
+                double phase=0,rumble=0;
+                for(int i=0;i<data.Length;i++){
+                    double t=(double)i/hz;
+                    rumble=.81*rumble+.19*(noise.NextDouble()*2-1);
+                    phase+=2*Math.PI*(55+(impact?400:170)*Math.Exp(-t*24))/hz;
+                    data[i]=(float)((Math.Sin(phase)*.40+rumble*1.16)*Math.Exp(-t*(impact?12:9)));
+                }
+                clip=AudioClip.Create(key,data.Length,1,hz,false);
+                clip.SetData(data,0);cache[key]=clip;
+            }
+            source.pitch=1;source.PlayOneShot(clip,.69f);
+        }
         public void Unlock()
         {
             const string key="gift";
@@ -132,4 +188,3 @@ namespace PachinkoVR
         enum Wave { Metal, Sine, Square, Saw, Triangle }
     }
 }
-

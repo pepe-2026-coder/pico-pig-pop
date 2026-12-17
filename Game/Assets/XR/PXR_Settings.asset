@@ -18,4 +18,4 @@ MonoBehaviour:
   optimizeBufferDiscards: 1
   reprojectionMode: 0
   legacyEnableAppSpaceWarp: 0
-  systemSplashScreen: {fileID: 0}
+  systemSplashScreen: {fileID: 2800000, guid: 48da4c2518698364089bebec4cb5fa06, type: 3}

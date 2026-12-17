@@ -23,6 +23,16 @@ public static class Checks {
                     throw new System.Exception("Card off playfield "+pos);
             }
             Debug.Log("PIG 10 drops on glass OK");
+            printer.DropSnow(0,new Vector2(.197f,-.063f));
+            printer.DropSnow(1,new Vector2(-.197f,.127f));
+            Physics.SyncTransforms();
+            for(int step=0;step<1000;step++)printer.Simulate();
+            for(int i=0;i<2;i++){
+                var p=TicketPhysics.OnBoard(printer.bodies[i].position);
+                if(p.y<.04f||p.y>.09f||Mathf.Abs(p.x)>.292f||p.z<-.29f||p.z>.32f)
+                    throw new System.Exception("Snow ticket off playfield "+p);
+            }
+            Debug.Log("PIG snow tickets OK on glass");
         } finally {
             if(printer!=null)printer.Dispose();
             Physics.simulationMode=mode;
@@ -177,4 +187,3 @@ public static class Checks {
     }
 }
 }
-

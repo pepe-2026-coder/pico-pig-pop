@@ -36,7 +36,7 @@
     <meta-data android:name="MRCsupport" android:value="1" />
     <meta-data android:name="pvr.LateLatching" android:value="0" />
     <meta-data android:name="pvr.LateLatchingDebug" android:value="0" />
-    <meta-data android:name="pvr.app.splash" android:value="0" />
+    <meta-data android:name="pvr.app.splash" android:value="1" />
     <meta-data android:name="PICO.swift.feature" android:value="0" />
     <meta-data android:name="adaptive_resolution" android:value="0" />
     <meta-data android:name="enable_mr_safeguard" android:value="0" />

@@ -68,10 +68,74 @@ public partial class PachinkoPrototype {
     void ReleasePrize(){
         if(holdingPrize==null)return;
         SavePrize(heldId);
+        toyTouch=true;
         holdingPrize=null;
         locked=true;
     }
+    // Animate about an immutable saved pose. Pinching always takes precedence over play.
+    Transform activeToy;
+    Good toyKind;
+    Vector3 toyHome;
+    Quaternion toyFacing;
+    float toyAge;
+    bool toyTouch;
+    void RestToy(){
+        if(!activeToy)return;
+        activeToy.SetPositionAndRotation(toyHome,toyFacing);
+        activeToy=null;
+    }
+    void TapToy(){
+        if(grabbed||owner!=null||locked||holdingPrize!=null||wallet.gameObject.activeSelf)return;
+        Transform nearest=null;
+        float best=float.MaxValue;
+        Good pick=Good.Original;
+        foreach(var hand in hands){
+            if(!hand.pointing)continue;
+            foreach(var pair in prizes){
+                var obj=pair.Value;
+                if(!obj.gameObject.activeSelf)continue;
+                float h=ShopArt.Height(pair.Key);
+                float d=Vector3.Distance(hand.tip,obj.position+Vector3.up*(h*.58f));
+                if(d>Mathf.Min(.074f,h*.47f+.009f)||d>=best)continue;
+                nearest=obj;pick=pair.Key;best=d;
+            }
+        }
+        if(nearest&&!toyTouch&&!activeToy){
+            activeToy=nearest;toyHome=nearest.position;toyFacing=nearest.rotation;
+            toyKind=pick;toyAge=0;sound.Bell((int)pick%5);
+        }
+        toyTouch=nearest!=null;
+    }
+    void TickToy(float dt){
+        if(!activeToy)return;
+        toyAge+=dt;
+        float u=toyAge/1.55f;
+        if(u>=1||menu.Visible||!activeToy.gameObject.activeSelf){RestToy();return;}
+        float wave=Mathf.Sin(4*Mathf.PI*u)*Arc(u);
+        Vector3 travel=Vector3.zero;
+        float yaw=0,roll=0;
+        switch(toyKind){
+            case Good.Train:
+                travel.x=.19f*Mathf.Sin(Mathf.PI*u)*Mathf.Sin(Mathf.PI*u);
+                travel.y=.003f*Mathf.Abs(Mathf.Sin(12*Mathf.PI*u));break;
+            case Good.Comet:
+                travel.y=.29f*Arc(u);yaw=u*360;break;
+            case Good.Robot:
+            case Good.Penguin:
+                roll=wave*17;travel.z=.07f*Arc(u);travel.y=.018f*Mathf.Abs(wave);break;
+            case Good.Bunny:
+            case Good.CrownPig:
+                travel.y=.12f*Mathf.Abs(wave);roll=wave*12;break;
+            case Good.Orbit:
+            case Good.Gumball:
+                travel.y=.035f*Arc(u);yaw=Mathf.SmoothStep(0,360,u);break;
+            default: roll=wave*19;travel.y=.033f*Arc(u);break;
+        }
+        activeToy.SetPositionAndRotation(toyHome+toyFacing*travel,toyFacing*Quaternion.Euler(0,yaw,roll));
+    }
+
     bool PrizeInput(){
+        TapToy();
         if(menu.hint.gameObject.activeSelf&&Time.unscaledTime>hideHint)menu.hint.gameObject.SetActive(false);
         if(holdingPrize!=null){
             if(!holdingPrize.valid||!holdingPrize.down){ReleasePrize();return true;}
@@ -94,6 +158,7 @@ public partial class PachinkoPrototype {
                 best=d;heldId=pair.Key;
             }
             if(best==float.MaxValue)continue;
+            if(activeToy==prizes[heldId])activeToy=null;
             holdingPrize=hand;
             holdOffset=prizes[heldId].position-hand.tip;
             leftLit=rightLit=refillLit=false;

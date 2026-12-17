@@ -5,7 +5,7 @@ public partial class PachinkoPrototype {
     Transform stand,column;
     Vector3 handPivot,handLine,basePosition;
     Quaternion baseRotation;
-    float lostSince=-1,baseLift;
+    float lostSince=-1,baseLift,gripTime;
     const float MinLift=-.06f,MaxLift=.42f;
 
     void SetupStand(){
@@ -72,10 +72,13 @@ public partial class PachinkoPrototype {
             bool nearA=a.valid&&SideZone(l),nearB=b.valid&&SideZone(r);
             leftLit=(nearA&&l.x>0&&AtHandle(a))||(nearB&&r.x>0&&AtHandle(b));
             rightLit=(nearA&&l.x<0&&AtHandle(a))||(nearB&&r.x<0&&AtHandle(b));
-            bool sides=nearA&&nearB&&l.x*r.x<0;
-            var point=root.InverseTransformPoint(center);
-            bool twoFists=a.fist&&b.fist&&Mathf.Abs(point.x)<.44f&&Mathf.Abs(point.y-.8f)<.49f&&Mathf.Abs(point.z-.22f)<.67f;
-            if(!held||(!sides&&!twoFists))return false;
+            // Only a deliberate bilateral hold on the two actual handles starts movement.
+            if(!held||!leftLit||!rightLit||owner!=null||wallet.gameObject.activeSelf){
+                gripTime=0;return false;
+            }
+            gripTime+=Mathf.Min(.022f,Time.unscaledDeltaTime);
+            if(gripTime<.115f)return true;
+            gripTime=0;
             Cancel();
             grabbed=true;lostSince=-1;refillLit=false;
             wallet.gameObject.SetActive(false);dwell=linger=0;

@@ -3,13 +3,27 @@ using System.Collections.Generic;
 
 namespace PachinkoVR {
 public sealed class Table {
+    public const float BallRadius=.011f;
     struct Edge { public Vector2 a,d; public float inv,r; }
     readonly List<Edge> edges=new List<Edge>();
     public Vector2 p,v;
     public float impact,age;
     void Add(Vector2 a,Vector2 b,float radius){
         var d=b-a;
-        edges.Add(new Edge{a=a,d=d,inv=d.sqrMagnitude>0?1/d.sqrMagnitude:0,r=.011f+radius});
+        edges.Add(new Edge{a=a,d=d,inv=d.sqrMagnitude>0?1/d.sqrMagnitude:0,r=BallRadius+radius});
+    }
+    // Test a whole walking segment against the same round pins as the marble.
+    public bool ClearOfPegs(Vector2 from,Vector2 to,float radius){
+        var d=to-from;
+        float inv=d.sqrMagnitude>0?1/d.sqrMagnitude:0;
+        foreach(var edge in edges){
+            if(edge.inv!=0)continue;
+            var offset=edge.a-from;
+            var closest=offset-d*Mathf.Clamp01(Vector2.Dot(offset,d)*inv);
+            float gap=edge.r-BallRadius+radius;
+            if(closest.sqrMagnitude<gap*gap)return false;
+        }
+        return true;
     }
     public Table(){
         var last=new Vector2(.283f,.33f);

@@ -60,6 +60,17 @@ public sealed class TicketPhysics {
         body.angularVelocity=new Vector3(1.35f,side*2.4f,(sequence%2==0?1:-1)*.57f);
         body.WakeUp();
     }
+    public void DropSnow(int index,Vector2 p){
+        var rb=bodies[index];
+        var start=Origin+Slope*new Vector3(-p.x,.104f,p.y);
+        var rotation=Slope*Quaternion.Euler(0,p.x*90,0);
+        rb.transform.SetPositionAndRotation(start,rotation);
+        rb.gameObject.SetActive(true);
+        rb.position=start;rb.rotation=rotation;
+        rb.velocity=Slope*new Vector3(p.x*.4f,.44f,.10f);
+        rb.angularVelocity=new Vector3(.55f,1.65f,-.16f);
+        rb.WakeUp();
+    }
     public void Simulate(){physics.Simulate(Step);}
     public void Dispose(){
         if(dedicated){
@@ -97,8 +108,23 @@ public partial class PachinkoPrototype {
     }
     void OnDestroy(){
         if(printer!=null)printer.Dispose();
+        ReleaseHands();
+        tracks?.Dispose();
+        if(ribbon)Destroy(ribbon);
         menu?.Dispose();
+        space?.Dispose();
         art?.Dispose();
+    }
+    void DropSnowTicket(Vector2 p){
+        // A pickup animation owns the entire display stack until it completes.
+        if(collectTime>=0){QueueCards(1);return;}
+        int i=cardCount<cards.Length?cardCount++:sequence++%cards.Length;
+        if(i==feeding)i=(i+1)%cards.Length;
+        printer.DropSnow(i,p);
+        var card=cards[i];var rb=printer.bodies[i];
+        card.SetLocalPositionAndRotation(rb.position,rb.rotation);
+        card.localScale=Vector3.one;card.gameObject.SetActive(true);
+        landed[i]=false;
     }
     void QueueCards(int n){
         if(n<=0)return;

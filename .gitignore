@@ -27,3 +27,6 @@
 **/local.properties
 *.apk
 *.aab
+
+/assets/
+.vibelab/
