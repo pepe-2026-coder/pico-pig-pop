@@ -17,3 +17,13 @@
 *.pfx
 *.key
 .env*
+!/build.gradle
+!/settings.gradle
+!/gradle.properties
+!/launcher/
+!/tuanjieLibrary/
+**/build/
+**/.gradle/
+**/local.properties
+*.apk
+*.aab
