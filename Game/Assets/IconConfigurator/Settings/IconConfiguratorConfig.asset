@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8db478ada19bb73408c92407695dba14, type: 3}
+  m_Name: IconConfiguratorConfig
+  m_EditorClassIdentifier: 
+  m_lastMode: 0
+  m_previewYaw: 37
+  m_manual:
+    m_layers:
+    - m_layerKind: 0
+      m_assetGuid: 33598afe7a0293d468b9c2d0ee47527c
+      m_assetPath: Assets/IconConfigurator/Imported/background_733bd7a1.png
+      m_originalFileName: icon_bg.png
+      m_contentHash: 733bd7a18157c0c5c80062c3efab0d894ac212208fd0ba1b1bf13128c7f7e820
+      m_displayName: icon_bg
+      m_sourceWidth: 512
+      m_sourceHeight: 512
+    - m_layerKind: 1
+      m_assetGuid: fc39c3dea0066e84e8f21d6fa34a7510
+      m_assetPath: Assets/IconConfigurator/Imported/foreground1_bd6133a8.png
+      m_originalFileName: icon_fg2.png
+      m_contentHash: bd6133a8122a5423b32f6d00c6ecd00d2e18aaa317cf687ea703a7f28d4f0dce
+      m_displayName: icon_fg2
+      m_sourceWidth: 512
+      m_sourceHeight: 512
+    - m_layerKind: 2
+      m_assetGuid: 25f3f11aabee21c469e8764da141170a
+      m_assetPath: Assets/IconConfigurator/Imported/foreground2_f5814742.png
+      m_originalFileName: icon_fg3.png
+      m_contentHash: f5814742079e62a4bce2f19c0096e7d0603afdccba8f3df562bf286ef47ad017
+      m_displayName: icon_fg3
+      m_sourceWidth: 512
+      m_sourceHeight: 512
+  m_aiSplit:
+    m_flatSource:
+      m_layerKind: 3
+      m_assetGuid: 
+      m_assetPath: 
+      m_originalFileName: 
+      m_contentHash: 
+      m_displayName: 
+      m_sourceWidth: 0
+      m_sourceHeight: 0
+    m_background:
+      m_layerKind: 0
+      m_assetGuid: 
+      m_assetPath: 
+      m_originalFileName: 
+      m_contentHash: 
+      m_displayName: 
+      m_sourceWidth: 0
+      m_sourceHeight: 0
+    m_foreground1:
+      m_layerKind: 1
+      m_assetGuid: 
+      m_assetPath: 
+      m_originalFileName: 
+      m_contentHash: 
+      m_displayName: 
+      m_sourceWidth: 0
+      m_sourceHeight: 0
+    m_foreground2:
+      m_layerKind: 2
+      m_assetGuid: 
+      m_assetPath: 
+      m_originalFileName: 
+      m_contentHash: 
+      m_displayName: 
+      m_sourceWidth: 0
+      m_sourceHeight: 0
+    m_hasAcceptedTerms: 0
+    m_status: 0
+    m_errorMessage: 
+    m_errorType: 0
+    m_taskId: 
+    m_requestId: 
+    m_modelVersion: 
+    m_generatedAt: 
+    m_generatedLayers: []
+    m_generatedSdfs: []
+  m_localizations:
+  - m_localeCode: en-US
+    m_appName: Pig Pop!
+    m_isDefault: 1
+    m_canRemove: 1
+  - m_localeCode: zh-CN
+    m_appName: "\u5F39\u732A\u732A"
+    m_isDefault: 0
+    m_canRemove: 1
