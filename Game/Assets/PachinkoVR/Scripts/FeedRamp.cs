@@ -32,6 +32,7 @@ public sealed class FeedRamp {
         public Vector3 pos=>Cabinet(local);
         public Quaternion orientation;
         public bool active,credit;
+        public int count;
         public float age,impact;
     }
     public readonly Bead[] balls=new Bead[Capacity];
@@ -64,7 +65,8 @@ public sealed class FeedRamp {
         point.y=Mathf.Lerp(.915f,.967f,h);
         return point;
     }
-    public int Drop(Vector3 position){
+    public int Drop(Vector3 position,int count=1){
+        if(count<1||count>25)return -1;
         int first=-1;
         for(int i=0;i<balls.Length;i++){
             var b=balls[i];
@@ -76,7 +78,7 @@ public sealed class FeedRamp {
         bead.local=Panel(position);bead.v=bead.spin=Vector3.zero;
         bead.orientation=Quaternion.AngleAxis(Tilt*Mathf.Rad2Deg,Vector3.right);
         bead.active=bead.credit=true;bead.impact=bead.age=0;
-        Reserved++;Active++;
+        bead.count=count;Reserved+=count;Active++;
         return first;
     }
     // Once the channel trips, late balls finish rolling but cost nothing.
@@ -160,7 +162,7 @@ public sealed class FeedRamp {
             if(!through&&b.age<6)continue;
             Longest=Mathf.Max(Longest,b.age);
             if(!through){Expired++;Debug.LogWarning($"PIG timeout at {b.local.ToString("F4")} velocity={b.v.ToString("F3")}");}
-            if(b.credit){Reserved--;if(through)admitted++;}
+            if(b.credit){Reserved-=b.count;if(through)admitted+=b.count;}
             Active--;b.active=b.credit=false;
         }
         return admitted;

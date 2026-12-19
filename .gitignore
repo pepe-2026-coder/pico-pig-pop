@@ -27,3 +27,9 @@
 **/local.properties
 *.apk
 *.aab
+
+/assets/
+.vibelab/
+!/SteamVR/
+/SteamVR/*
+!/SteamVR/i18n.mjs

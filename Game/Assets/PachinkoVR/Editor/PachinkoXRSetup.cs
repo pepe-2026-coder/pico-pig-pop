@@ -82,7 +82,7 @@ namespace PachinkoVR.EditorTools
             project.handTracking = true;
             project.adaptiveHand = true;
             project.highFrequencyHand = true;
-            project.handTrackingSupportType = HandTrackingSupport.HandsOnly;
+            project.handTrackingSupportType = HandTrackingSupport.ControllersAndHands;
             project.isSpatialAdapter = false;
             PXR_ProjectSetting.SaveAssets();
 

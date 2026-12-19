@@ -9,8 +9,7 @@ public partial class PachinkoPrototype {
     readonly float[] intensity=new float[8];
     int focusId=-1;
     bool refillLit,leftLit,rightLit;
-    Material shade,gauge;
-    GameObject curtain;
+    Material gauge;
     float tension,anticipate,releaseAt;
     TextMesh powerValue;
     int displayed=-1;
@@ -69,16 +68,7 @@ public partial class PachinkoPrototype {
         meter.gameObject.SetActive(false);
         powerValue=Label("Power %",Vector3.zero,.017f);
         powerValue.gameObject.SetActive(false);
-        curtain=Primitive(PrimitiveType.Quad,head).gameObject;
-        curtain.transform.localPosition=Vector3.forward*.4f;
-        curtain.transform.localScale=Vector3.one*3;
-        shade=new Material(Resources.Load<Shader>("SoftFocus"));
-        curtain.GetComponent<Renderer>().sharedMaterial=shade;
-        curtain.SetActive(false);
-        for(int i=0;i<sparks.Length;i++){
-            sparks[i]=Primitive(PrimitiveType.Cube,ball.parent);
-            sparks[i].gameObject.SetActive(false);
-        }
+        for(int i=0;i<sparks.Length;i++)InitSpark(i,Primitive(PrimitiveType.Cube,ball.parent));
         trail=ball.gameObject.AddComponent<TrailRenderer>();
         trail.sharedMaterial=Bright(new Color(1,.31f,.06f));
         trail.time=.085f;trail.startWidth=.014f;trail.endWidth=0;trail.minVertexDistance=.002f;
@@ -87,8 +77,8 @@ public partial class PachinkoPrototype {
     void UpdatePanel(){
         WalletValues();
         pending.text=game.PendingTickets>0?"x "+game.PendingTickets:"";
-        int[] values={game.Bet,game.Potential,PachinkoSession.TicketCount(game.Potential),game.LastBet,game.LastReward,
-            PachinkoSession.TicketCount(game.LastReward),game.Chips,game.PayoutTray,game.Tickets};
+        int[] values={game.Bet,game.Potential,game.EarnedTickets(game.Potential),game.LastBet,game.LastReward,
+            game.LastTickets,game.Chips,game.PayoutTray,game.Tickets};
         for(int i=0;i<9;i++){
             string text=values[i].ToString();
             if((i==1||i==2)&&game.Multiplier==0)text="--";
@@ -97,6 +87,7 @@ public partial class PachinkoPrototype {
             fields[i].color=i<3?new Color(.38f,1,.84f):new Color(1,.79f,.41f);
         }
         fields[9].text=game.Phase==RoundPhase.GameOver?"":game.Multiplier==0?"--":"x"+game.Multiplier;
+        RunNumbers();
     }
     void Highlight(int focus){focusId=focus;}
     void Cover(Renderer part,int index){
@@ -126,6 +117,7 @@ public partial class PachinkoPrototype {
         if(meter.gameObject.activeSelf!=show){
             meter.gameObject.SetActive(show);powerValue.gameObject.SetActive(show);
         }
+        AimFeedback(show);
         if(!show)return;
         var rotation=Quaternion.LookRotation(meter.position-head.position);
         meter.rotation=rotation;
@@ -136,7 +128,7 @@ public partial class PachinkoPrototype {
     }
     void QueuePrize(){
         queued+=game.RoundReward;
-        QueueCards(PachinkoSession.TicketCount(game.RoundReward));
+        QueuePrints();
     }
     void ClearTray(){
         for(int i=0;i<shown;i++)rewards[i].gameObject.SetActive(false);
@@ -175,12 +167,31 @@ public partial class PachinkoPrototype {
             rewards[i].localPosition=p;velocity[i]=v;
         }
     }
+    const float PinSparkLife=.135f,PrizeSparkLife=.31f;
+    static Vector3 SparkSize(float remaining)=>new Vector3(.002f,.002f,.011f)*Mathf.Max(0,remaining/PinSparkLife);
+    void InitSpark(int index,Transform spark){
+        spark.localScale=Vector3.zero;
+        spark.gameObject.SetActive(false);
+        sparks[index]=spark;
+    }
     void Burst(int count=6){
         for(int i=0;i<count;i++){
-            int k=nextSpark++%sparks.Length;
-            var t=sparks[k];t.gameObject.SetActive(true);t.localPosition=ball.localPosition;
+            int k=nextSpark;
+            nextSpark=(k+1)%sparks.Length;
+            var t=sparks[k];t.localPosition=ball.localPosition;
             motion[k]=Random.insideUnitSphere*(count>10?.8f:.36f)+Vector3.up*(count>10?.58f:.23f);
-            t.localRotation=Quaternion.LookRotation(motion[k]);life[k]=count>10?.31f:.135f;
+            t.localRotation=Quaternion.LookRotation(motion[k]);life[k]=count>10?PrizeSparkLife:PinSparkLife;
+            // Impacts can arrive after Effects(). Never render the unit cube for a frame.
+            t.localScale=SparkSize(life[k]);
+            t.gameObject.SetActive(true);
+        }
+    }
+    void TickSparks(float dt){
+        for(int i=0;i<life.Length;i++)if(life[i]>0){
+            life[i]-=dt;
+            sparks[i].localPosition+=motion[i]*dt;
+            sparks[i].localScale=SparkSize(life[i]);
+            if(life[i]<=0)sparks[i].gameObject.SetActive(false);
         }
     }
     void Effects(){
@@ -190,19 +201,13 @@ public partial class PachinkoPrototype {
         accumulator+=dt;
         while(accumulator>=.005f){Tray(.005f);accumulator-=.005f;}
         Gauge();
-        for(int i=0;i<life.Length;i++)if(life[i]>0){
-            life[i]-=dt;
-            sparks[i].localPosition+=motion[i]*dt;
-            sparks[i].localScale=new Vector3(.002f,.002f,.011f)*Mathf.Max(0,life[i]/.135f);
-            if(life[i]<=0)sparks[i].gameObject.SetActive(false);
-        }
-        bool play=game.Phase==RoundPhase.InPlay&&!returning;
-        trail.emitting=play;
+        TickSparks(dt);
+        bool play=InFlight&&!returning;
         // Build anticipation over the lower half. Short direction changes do not restart the fade.
         if(play&&board.p.y>-.046f&&board.p.x<.243f&&board.v.y>0){
             float projected=board.p.x+Mathf.Clamp(board.v.x*.085f,-.035f,.035f);
             for(int i=0;i<12;i++){
-                if(!game.LitChannels[i])continue;
+                if(!Lit(i))continue;
                 float dx=Mathf.Abs(projected+.246f-.042f*i);
                 if(dx<.086f)anticipate=Time.time+.18f;
                 if(dx<.051f&&board.p.y>.058f)releaseAt=Time.time+.105f;
@@ -212,19 +217,12 @@ public partial class PachinkoPrototype {
         tension=Mathf.MoveTowards(tension,near?1:0,dt/(near?.56f:.52f));
         pace=Mathf.MoveTowards(pace,play&&Time.time<releaseAt?.82f:1,dt*.85f);
         trail.time=.08f+tension*.048f;
-        trail.sharedMaterial.color=Color.Lerp(new Color(1,.16f,.04f),new Color(1,.69f,.12f),tension);
-        for(int i=0;i<12;i++)if(game.LitChannels[i])
-            lamps[i].color=new Color(.95f,.17f*tension,.035f);
+        TrailFrame(play);
+        for(int i=0;i<12;i++){
+            if(!Lit(i)){if(run!=null)lamps[i].color=DarkPocket;continue;}
+            lamps[i].color=run!=null?(inZone?Mint:Gold):new Color(.95f,.17f*tension,.035f);
+        }
         RewardPop();
     }
-    void LateUpdate(){
-        if(!live)return;
-        bool visible=tension>0&&!grabbed&&!wallet.gameObject.activeSelf&&!menu.Visible;
-        if(curtain.activeSelf!=visible)curtain.SetActive(visible);
-        if(!visible)return;
-        shade.SetVector("_Ball",ball.position);
-        shade.SetFloat("_Amount",Mathf.SmoothStep(0,1,tension));
-    }
 }
 }
-

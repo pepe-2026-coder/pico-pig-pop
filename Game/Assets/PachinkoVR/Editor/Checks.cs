@@ -23,6 +23,16 @@ public static class Checks {
                     throw new System.Exception("Card off playfield "+pos);
             }
             Debug.Log("PIG 10 drops on glass OK");
+            printer.DropSnow(0,new Vector2(.197f,-.063f));
+            printer.DropSnow(1,new Vector2(-.197f,.127f));
+            Physics.SyncTransforms();
+            for(int step=0;step<1000;step++)printer.Simulate();
+            for(int i=0;i<2;i++){
+                var p=TicketPhysics.OnBoard(printer.bodies[i].position);
+                if(p.y<.04f||p.y>.09f||Mathf.Abs(p.x)>.292f||p.z<-.29f||p.z>.32f)
+                    throw new System.Exception("Snow ticket off playfield "+p);
+            }
+            Debug.Log("PIG snow tickets OK on glass");
         } finally {
             if(printer!=null)printer.Dispose();
             Physics.simulationMode=mode;
@@ -102,9 +112,21 @@ public static class Checks {
         Debug.Log("PIG feed accounting OK");
     }
     public static void Run(){
+#if PIG_STEAMVR
+        PachinkoPrototype.TestStarRun();
+#else
         ShopChecks.Run();
+#endif
         CheckFeed();
         CheckCards();
+        var foil=Resources.Load<Shader>("TicketPrint");
+        if(!foil||UnityEditor.ShaderUtil.ShaderHasError(foil)||!Resources.Load<Texture2D>("TicketPrints"))
+            throw new System.Exception("Ticket shader or atlas");
+        int[] counts=new int[6];
+        for(int i=0;i<200;i++)counts[(int)PachinkoSession.Design(i)]++;
+        if(string.Join(",",counts)!="47,47,47,47,10,2"||PachinkoSession.TicketCount(29)!=0||PachinkoSession.TicketCount(30)!=1)
+            throw new System.Exception("Ticket threshold or odds");
+        Debug.Log("PIG ticket designs OK 47/47/47/47/10/2");
         if(!PachinkoPrototype.SideZone(new Vector3(.305f,.76f,.301f))||!PachinkoPrototype.SideZone(new Vector3(-.224f,.8f,.5f))||PachinkoPrototype.SideZone(Vector3.zero))throw new System.Exception("grip region");
         var first=new Pose(new Vector3(.12f,.15f,.8f),Quaternion.identity);
         var pivot=new Vector3(.12f,.91f,.49f);
@@ -146,12 +168,44 @@ public static class Checks {
             var wallet=new PachinkoSession();
             wallet.Restore(amount,count);
             bool free=count==0&&amount<5;
-            if(wallet.CanRefill!=free||wallet.Refill()!=free||wallet.TotalBalls!=(free?300:amount)||wallet.Refill()||wallet.TotalTickets!=count)throw new System.Exception("free eligibility");
+            if(wallet.CanRefill!=free||wallet.Refill()!=free||wallet.TotalBalls!=(free?30:amount)||wallet.Refill()||wallet.TotalTickets!=count)throw new System.Exception("free eligibility");
             for(int i=1;i<=count;i++){
                 if(!wallet.RedeemOne()||wallet.Chips!=amount+i*10||wallet.TotalTickets!=count-i||!wallet.CanFeed||wallet.Refill())throw new System.Exception("ticket conversion");
             }
             if(wallet.RedeemOne())throw new System.Exception("negative tickets");
         }
+        var rates=new[]{10,15,20,30,40,50};
+        for(int tier=0;tier<rates.Length;tier++){
+            int rate=rates[tier];
+            var trader=new PachinkoSession();
+            trader.RestoreProgress(tier,1);trader.Restore(0,2);
+            if(trader.BallsPerTicket!=rate||!trader.RedeemOne()||trader.Chips!=rate||trader.Tickets!=1||
+                !trader.CanFeed||!trader.RedeemOne()||trader.TotalBalls!=2*rate||trader.RedeemOne())
+                throw new System.Exception("VIP exchange "+tier);
+            trader.Restore(int.MaxValue-rate,2);
+            if(!trader.RedeemOne()||trader.TotalBalls!=int.MaxValue||trader.CanExchange||trader.RedeemOne()||
+                trader.Tickets!=1||!trader.FeedChip(5)||trader.CanExchange)
+                throw new System.Exception("VIP exchange overflow "+tier);
+            var tray=new PachinkoSession();
+            tray.RestoreProgress(tier,0);tray.Restore(2,0);tray.SnowTicket();
+            if(!tray.CanExchange||tray.CanRedeem||!tray.CollectTickets()||!tray.RedeemOne()||
+                tray.Chips!=2+rate||tray.TotalTickets!=0)throw new System.Exception("VIP tray "+tier);
+        }
+        var member=new PachinkoSession();
+        member.Restore(0,2180);
+        for(int level=1;level<=5;level++){
+            int cash=member.Tickets;
+            if(member.UpgradeVip(level+1)||!member.UpgradeVip(level)||member.UpgradeVip(level)||
+               member.Tickets!=cash-PachinkoSession.VipPrice(level)||member.BallsPerTicket!=rates[level]||
+               member.EarnedTickets(100000)!=PachinkoSession.VipCap(level))throw new System.Exception("VIP upgrade");
+            var saved=new PachinkoSession();
+            saved.RestoreProgress(member.VipLevel,0);saved.Restore(4,0);
+            if(!saved.Refill()||saved.Chips!=PachinkoSession.VipRefill(level)||saved.Refill())throw new System.Exception("VIP refill");
+        }
+        if(member.Tickets!=0||StarRun.DoorChance(49)!=0||StarRun.DoorChance(50)!=.1||
+           StarRun.DoorChance(525)!=.45||StarRun.DoorChance(1000)!=.8||StarRun.DoorChance(1500)!=.8)
+            throw new System.Exception("door thresholds");
+        Debug.Log("PIG VIP checks OK upgrades, exchanges, caps, refills and portal thresholds");
         var boundary=new PachinkoSession();
         boundary.Restore(5,0);
         for(int n=0;n<5;n++){
@@ -161,7 +215,7 @@ public static class Checks {
         boundary.ResolveChannel(System.Array.IndexOf(boundary.LitChannels,false));
         if(boundary.Refill())throw new System.Exception("free during return");
         boundary.Returned();
-        if(!boundary.Refill()||boundary.TotalBalls!=300||!boundary.CanFeed)throw new System.Exception("out of chips");
+        if(!boundary.Refill()||boundary.TotalBalls!=30||!boundary.CanFeed)throw new System.Exception("out of chips");
         Debug.Log("PIG free refill, conversion, stake and settlement guards OK");
         foreach(int amount in new[]{0,1,4,5,6,7,15,30,200,300}){
             var test=new PachinkoSession();
@@ -171,10 +225,11 @@ public static class Checks {
         }
         Debug.Log("PIG stake boundary and continuous feed OK");
         var prefab=Resources.Load<GameObject>("Models/PachinkoV2");
+#if !PIG_STEAMVR
         PigPreview.Render(prefab);
+#endif
         foreach(var t in prefab.GetComponentsInChildren<Transform>())Debug.Log("CLUB model "+t.name+" "+t.localPosition.ToString("F3"));
         Debug.Log("CLUB checks OK");
     }
 }
 }
-

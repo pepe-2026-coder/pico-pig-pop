@@ -13,15 +13,16 @@ public partial class PachinkoPrototype {
         ballShadow=new Material(Resources.Load<Shader>("BallShadow"));
     }
     void Feed(){
-        if(!game.CanFeed||game.Chips<=ramp.Reserved)return;
+        if(run!=null||!game.CanFeed||game.Chips<=ramp.Reserved)return;
         Vector3? finger=null;
         if(owner!=null&&owner.valid&&action==0)
             finger=root.InverseTransformPoint(owner.tip);
         // Sample on every drop so the stream follows a moving fingertip.
         var p=FeedRamp.Spawn(finger,Random.value,Random.value,Random.value);
-        int i=ramp.Drop(p);
+        int i=ramp.Drop(p,Mathf.Min(game.BatchSize,game.Chips-ramp.Reserved));
         if(i<0)return;
         nextFeed=Time.time+.17f;
+        owner?.Pulse(.12f,.024f);
         if(!rolling[i]){
             var b=rolling[i]=Instantiate(chip,chip.parent);
             b.GetComponent<Renderer>().sharedMaterial=inletSteel;
@@ -40,8 +41,8 @@ public partial class PachinkoPrototype {
     void FeedStep(){
         if(ramp.Active==0)return;
         int arrivals=ramp.Step();
-        while(arrivals-- > 0){
-            if(!game.FeedChip())continue;
+        if(arrivals>0&&game.FeedChip(arrivals)){
+            ExtraStake();
             sound.Feed();
             if(waitingStart&&game.CanStart)Press();
         }
@@ -79,25 +80,33 @@ public partial class PachinkoPrototype {
     }
     // Keep chip admission and the channel sensor on one timeline.
     void AdvanceTable(){
+        if(run!=null&&PauseBonus)return;
         feedClock+=Mathf.Min(Time.deltaTime,.05f);
         while(feedClock>=FeedRamp.Dt){
             feedClock-=FeedRamp.Dt;
             FeedStep();
-            if(returning||game.Phase!=Core.RoundPhase.InPlay)continue;
-            clock+=FeedRamp.Dt*pace;
-            if(clock<.002f)continue;
-            clock-=.002f;
-            int result=board.Step();
-            var travel=new Vector3(-board.p.x,.011f,board.p.y)-ball.localPosition;
-            if(travel.sqrMagnitude>1e-12f)
-                ball.localRotation=Quaternion.AngleAxis(travel.magnitude*Mathf.Rad2Deg/.011f,
-                    Vector3.Cross(Vector3.up,travel))*ball.localRotation;
-            ball.localPosition=new Vector3(-board.p.x,.011f,board.p.y);
-            if(board.impact>.08f && Time.time>tick){sound.Pin(board.impact);Burst();tick=Time.time+.036f;}
-            board.impact=0;
-            if(result!=-1){
-                if(result>=0)ramp.CloseBet();
-                StartCoroutine(Return(result));
+            if(returning||!InFlight)continue;
+            clock+=FeedRamp.Dt*(run!=null?3.5f:pace);
+            while(clock>=.002f&&!returning&&InFlight){
+                clock-=.002f;
+                int result=board.Step();
+                if(run==null)ReefStep(board,result==-1);
+                if(trailSkin==Core.Good.Snowball)tracks.Record(board.p,Time.time);
+                HitSnow();
+                if(doorVisible&&run==null&&CheckPortal())break;
+                var travel=new Vector3(-board.p.x,.011f,board.p.y)-ball.localPosition;
+                if(travel.sqrMagnitude>1e-12f)
+                    ball.localRotation=Quaternion.AngleAxis(travel.magnitude*Mathf.Rad2Deg/.011f,
+                        Vector3.Cross(Vector3.up,travel))*ball.localRotation;
+                ball.localPosition=new Vector3(-board.p.x,.011f,board.p.y);
+                if(board.impact>.08f && Time.time>tick){sound.Pin(board.impact);Burst();tick=Time.time+.036f;}
+                board.impact=0;
+                int treasure=result==-1?TreasureSlot(board.p):-1;
+                if(treasure>=0)result=treasure;
+                if(result!=-1){
+                    if(result>=0&&run==null)ramp.CloseBet();
+                    StartCoroutine(Return(result,treasure>=0));
+                }
             }
         }
         DrawFeed();

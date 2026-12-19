@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-feature android:glEsVersion="0x00030000" />
@@ -36,7 +36,7 @@
     <meta-data android:name="MRCsupport" android:value="1" />
     <meta-data android:name="pvr.LateLatching" android:value="0" />
     <meta-data android:name="pvr.LateLatchingDebug" android:value="0" />
-    <meta-data android:name="pvr.app.splash" android:value="0" />
+    <meta-data android:name="pvr.app.splash" android:value="1" />
     <meta-data android:name="PICO.swift.feature" android:value="0" />
     <meta-data android:name="adaptive_resolution" android:value="0" />
     <meta-data android:name="enable_mr_safeguard" android:value="0" />
@@ -61,6 +61,7 @@
     <meta-data android:name="picovr.software.eye_tracking" android:value="1" />
     <meta-data android:name="eyetracking_calibration" android:value="false" />
     <meta-data android:name="handtracking" android:value="1" />
+    <meta-data android:name="controller" android:value="1" />
   </application>
   <uses-permission android:name="android.permission.WRITE_SETTINGS" />
   <uses-permission android:name="com.picovr.permission.EYE_TRACKING" />

@@ -1,4 +1,5 @@
 using UnityEngine;
+using Print=PachinkoVR.Core.PachinkoSession.Print;
 using UnityEngine.SceneManagement;
 namespace PachinkoVR {
 // Hidden physics proxies use cabinet-local metres. The visible card poses follow the
@@ -60,11 +61,25 @@ public sealed class TicketPhysics {
         body.angularVelocity=new Vector3(1.35f,side*2.4f,(sequence%2==0?1:-1)*.57f);
         body.WakeUp();
     }
+    public void DropSnow(int index,Vector2 p){
+        var rb=bodies[index];
+        var start=Origin+Slope*new Vector3(-p.x,.104f,p.y);
+        var rotation=Slope*Quaternion.Euler(0,p.x*90,0);
+        rb.transform.SetPositionAndRotation(start,rotation);
+        rb.gameObject.SetActive(true);
+        rb.position=start;rb.rotation=rotation;
+        rb.velocity=Slope*new Vector3(p.x*.4f,.44f,.10f);
+        rb.angularVelocity=new Vector3(.55f,1.65f,-.16f);
+        rb.WakeUp();
+    }
     public void Simulate(){physics.Simulate(Step);}
+    internal AsyncOperation Unload(){
+        Object.Destroy(plastic);
+        return scene.IsValid()&&scene.isLoaded&&Application.isPlaying?SceneManager.UnloadSceneAsync(scene):null;
+    }
     public void Dispose(){
         if(dedicated){
-            if(scene.IsValid()&&scene.isLoaded&&Application.isPlaying)SceneManager.UnloadSceneAsync(scene);
-            Object.Destroy(plastic);
+            Unload();
         }else{
             Object.DestroyImmediate(field);Object.DestroyImmediate(plastic);
         }
@@ -77,15 +92,54 @@ public partial class PachinkoPrototype {
     readonly bool[] landed=new bool[TicketPhysics.Capacity];
     readonly Vector3[] pickupPos=new Vector3[TicketPhysics.Capacity];
     readonly Quaternion[] pickupRot=new Quaternion[TicketPhysics.Capacity];
-    int waitingCards,cardCount,feeding=-1,sequence;
+    readonly Material[] prints=new Material[6];
+    readonly Renderer[] fronts=new Renderer[TicketPhysics.Capacity],backs=new Renderer[TicketPhysics.Capacity];
+    readonly System.Collections.Generic.List<Print> waiting=new System.Collections.Generic.List<Print>(TicketPhysics.Capacity);
+    void InitPrints(){
+        var sheet=Resources.Load<Texture2D>("TicketPrints");
+        var shader=Resources.Load<Shader>("TicketPrint");
+        if(!sheet||!shader)throw new System.Exception("Missing ticket prints");
+        // Coordinates are measured from the top left of the approved 1322 x 1190 sheet.
+        int[] top={49,419,789},bottom={373,746,1137};
+        for(int i=0;i<6;i++){
+            int row=i/2,x=i%2==0?31:679;
+            var mat=prints[i]=new Material(shader){mainTexture=sheet,name="Ticket "+(Print)i};
+            mat.SetVector("_Rect",new Vector4(x/1322f,1-bottom[row]/1190f,610/1322f,(bottom[row]-top[row])/1190f));
+            mat.SetFloat("_Foil",Mathf.Max(0,i-3));
+        }
+    }
+    void BindSlip(int i){
+        foreach(var face in cards[i].GetComponentsInChildren<Renderer>(true)){
+            if(face.name=="Face")fronts[i]=face;
+            if(face.name=="Reverse")backs[i]=face;
+        }
+        if(!fronts[i]||!backs[i])throw new System.Exception("Ticket mesh faces");
+    }
+    void Stamp(int i,Print design){
+        fronts[i].sharedMaterial=backs[i].sharedMaterial=prints[(int)design];
+    }
+    void QueuePrints(){
+        for(int i=0;i<game.PrintCount;i++)EnqueuePrint(game.Printed(i));
+    }
+    void EnqueuePrint(Print design){
+        // The authoritative balance already includes the full batch. Prefer rare designs in a full printer.
+        if(waiting.Count<TicketPhysics.Capacity){waiting.Add(design);return;}
+        if((int)design<4)return;
+        int min=0;
+        for(int j=1;j<waiting.Count;j++)if((int)waiting[j]<(int)waiting[min])min=j;
+        if((int)waiting[min]<(int)design)waiting[min]=design;
+    }
+    int cardCount,feeding=-1,sequence;
     float feedElapsed,cardClock,nextCard,collectTime=-1;
     static readonly Vector3 slotStart=new Vector3(.166f,.953f,-.372f);
     void SetupCards(){
         Node("Glass").GetComponent<Renderer>().sharedMaterial=new Material(Resources.Load<Shader>("Cover"));
         printer=new TicketPhysics(true);
+        InitPrints();
         var original=Node("Ticket");
         for(int i=0;i<cards.Length;i++){
             var card=cards[i]=i==0?original:Instantiate(original,original.parent);
+            BindSlip(i);
             card.gameObject.SetActive(false);
         }
         // Clone before adding the transparent selection shells.
@@ -96,23 +150,42 @@ public partial class PachinkoPrototype {
         pending=Label("TicketCount",new Vector3(.06f,.953f,-.338f),.022f);
     }
     void OnDestroy(){
+        reefView?.Dispose();
         if(printer!=null)printer.Dispose();
+        foreach(var m in prints)if(m){if(Application.isPlaying)Destroy(m);else DestroyImmediate(m);}
+        ReleaseHands();
+#if PIG_STEAMVR
+        Application.wantsToQuit-=FinishDesktop;
+#endif
+        foreach(var hand in hands)hand.DisposePad();
+        tracks?.Dispose();
+        if(ribbon)Destroy(ribbon);
         menu?.Dispose();
+        space?.Dispose();
         art?.Dispose();
     }
-    void QueueCards(int n){
-        if(n<=0)return;
-        waitingCards+=n;
-        Debug.Log($"PIG tickets +{n} pending={game.PendingTickets}");
+    void DropSnowTicket(Vector2 p){
+        // A pickup animation owns the entire display stack until it completes.
+        var design=(Print)Random.Range(0,4);
+        if(collectTime>=0){EnqueuePrint(design);return;}
+        int i=cardCount<cards.Length?cardCount++:sequence++%cards.Length;
+        if(i==feeding)i=(i+1)%cards.Length;
+        Stamp(i,design);
+        printer.DropSnow(i,p);
+        var card=cards[i];var rb=printer.bodies[i];
+        card.SetLocalPositionAndRotation(rb.position,rb.rotation);
+        card.localScale=Vector3.one;card.gameObject.SetActive(true);
+        landed[i]=false;
     }
-    bool TicketUnderGaze(Vector3 dir){
+    bool TicketUnderGaze(Ray aim){
+        var dir=aim.direction;
         if(collectTime>=0||game.PendingTickets==0)return false;
         for(int i=0;i<cardCount;i++){
             var t=cards[i];
-            var diff=t.position-head.position;
+            var diff=t.position-aim.origin;
             if(Vector3.Dot(diff,dir)<0)continue;
             // Small angular tolerance in addition to the physical card bounds.
-            var local=t.InverseTransformPoint(head.position);
+            var local=t.InverseTransformPoint(aim.origin);
             var direction=t.InverseTransformDirection(dir);
             if(new Bounds(Vector3.zero,new Vector3(.104f,.022f,.073f)).IntersectRay(new Ray(local,direction)))return true;
             if(Vector3.Dot(dir,diff.normalized)>.9986f)return true;
@@ -133,7 +206,7 @@ public partial class PachinkoPrototype {
     }
     void ClearSlips(){
         sound.Card();
-        waitingCards=0;feeding=-1;collectTime=Time.time;
+        waiting.Clear();feeding=-1;collectTime=Time.time;
         for(int i=0;i<cardCount;i++){
             pickupPos[i]=cards[i].localPosition;
             pickupRot[i]=cards[i].localRotation;
@@ -154,15 +227,19 @@ public partial class PachinkoPrototype {
             if(t>=1){collectTime=-1;cardCount=0;}
             return;
         }
-        if(waitingCards>0&&feeding<0&&Time.time>=nextCard){
+        if(waiting.Count>0&&feeding<0&&Time.time>=nextCard){
             // Reuse the oldest display card when the physical stack is full.
             feeding=cardCount<cards.Length?cardCount++:sequence%cards.Length;
             printer.bodies[feeding].gameObject.SetActive(false);
             var t=cards[feeding];
             t.localScale=Vector3.one;t.localRotation=Quaternion.identity;
             t.localPosition=slotStart;t.gameObject.SetActive(true);
-            landed[feeding]=false;waitingCards--;feedElapsed=0;
+            landed[feeding]=false;feedElapsed=0;
+            var design=waiting[0];waiting.RemoveAt(0);
+            Stamp(feeding,design);
             sound.Card();
+            if(design==Print.Gold)sound.Bell(2);
+            if(design==Print.Platinum){sound.Bell(1);sound.Bell(4);}
         }
         if(feeding>=0){
             feedElapsed+=dt;

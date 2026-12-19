@@ -4,6 +4,7 @@ import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {ImageData,createCanvas} from '@napi-rs/canvas'
 import fs from 'node:fs'
+import {lang,folder,ink} from './SteamVR/i18n.mjs'
 import validator from 'gltf-validator'
 globalThis.ImageData=ImageData;globalThis.FileReader=class{async readAsArrayBuffer(b){this.result=await b.arrayBuffer();this.onloadend()}}
 globalThis.HTMLCanvasElement=createCanvas(2,2).constructor
@@ -16,8 +17,14 @@ const group=(p,n,...a)=>add(p,n,null,null,...a),box=(p,n,c,x,y,z,w,h,d,r=0)=>add
 function art(p,n,x,y,z,w,h,flat,draw,res=2){
 let cv=createCanvas(w*res,h*res),q=cv.getContext('2d');q.scale(res,res);q.translate(w/2,h/2)
 function rect(c,x,y,w,h,r=0){q.fillStyle=c;q.beginPath();q.roundRect(x-w/2,y-h/2,w,h,r);q.fill()}
-function txt(s,x,y,size,c=W){q.fillStyle=c;q.textAlign='center';q.textBaseline='middle';q.font='bold '+size+'px "Microsoft YaHei", Arial';q.fillText(s,x,y)}
+function txt(s,x,y,size,c=W){
+ q.fillStyle=c;q.textAlign='center';q.textBaseline='middle'
+ const max=({Dashboard:y===-132?(x>0?62:198):y===136?64:156,Wallet:y===-55?172:110,
+   SidePrint:330,Current:192,GrabHint:228,Face:25,Reverse:25,SlopeArt:91})[n]||w*.94
+ ink(q,s,x,y,size,'bold',max)
+}
 draw(rect,txt,q)
+if(lang)fs.writeFileSync(folder+'Base'+(n==='SlopeArt'?'Deposit':n)+'.png',cv.toBuffer('image/png'))
 let t=new T.Texture(q.getImageData(0,0,cv.width,cv.height));t.colorSpace=T.SRGBColorSpace;t.flipY=false
 let g=new T.PlaneGeometry(w,h),uv=g.attributes.uv;for(let i=0;i<4;i++)uv.setY(i,1-uv.getY(i))
 let m=add(p,n,g,new T.MeshStandardMaterial({map:t,alphaTest:.5}),x,y,z);if(flat)m.rotation.x=-pi/2;return m}
@@ -46,7 +53,7 @@ function walletAction(id,label,color,size){
   r(color,0,0,222,42,21);t(label,0,0,size,D)
  },4)
 }
-walletAction('Refill','免费补至 300 颗',Y,17)
+walletAction('Refill','免费补珠 · 随 VIP 升级',Y,17)
 walletAction('Exchange','1 张彩票  换  10 颗弹珠',Y,16)
 walletAction('CollectExchange','收票并兑换 1 张  +10 颗',Y,15)
 art(scene,'WalletHint',0,-500,0,235,38,false,(r,t)=>{
@@ -85,7 +92,7 @@ art(base,'Dashboard',0,1165,-349,562,324,false,(r,t,q)=>{
 r(D,0,0,562,324)
 for(let j=-1;j<=1;j++){
  r('#8c1456',j*182,-50,172,104,12)
- t(['本局投珠','可得弹珠','可得彩票'][j+1],j*182,-81,17,A)
+ t(['本局投珠','可得弹珠','基础彩票'][j+1],j*182,-81,17,A)
  r(B,j*182,62,172,100,12)
  t(['上局投珠','上局获珠','上局彩票'][j+1],j*182,32,16,Y)
  t(['持有','待领取','已收彩票'][j+1],j*182-48,136,14,W)
@@ -140,7 +147,7 @@ const panel=group(base,'Console',0,808.5,337),tilt=f.rotation.x
 panel.rotation.x=tilt
 box(base,'Apron',P,0,733,397,590,66,8)
 box(panel,'ConsoleBack',P,0,-33,0,592,20,140,5)
-art(panel,'Instructions',-161,.32,0,245,126,true,(r,t)=>{t('弹猪猪   /   玩法',0,-41,16,D);r(Y,0,1,191,49,12);t('满 5 颗可开始 · 可继续投',0,-9,12,D);t('按开始键  ·  拉杆发射',0,10,12,D);t('每赢 30 珠获 1 票 · 单局至多 5 票',0,44,11,D)})
+art(panel,'Instructions',-161,.32,0,245,126,true,(r,t)=>{t('弹猪猪   /   玩法',0,-41,16,D);r(Y,0,1,191,49,12);t('满 5 颗可开始 · 可继续投',0,-9,12,D);t('按开始键  ·  拉杆发射',0,10,12,D);t('每赢 30 珠获 1 票 · VIP 提升上限',0,44,11,D)})
 const slope=.28,front=x=>340+slope*(x+38),cornerR=19,recess=9.5,bore=15.25
 const drainX=174-cornerR,drainZ=front(drainX)-cornerR*Math.hypot(1,slope)
 function outline(offset=0){
@@ -261,9 +268,11 @@ let batches={}
 for(let m of [...p.children])if(m.isMesh&&!m.material.map&&!/Light_|GatePin|GameBall|Slot|PrizeOutlet|Deposit|TrayLip|BinFront|BinFloor|Bracket|Bezel|Glass/.test(m.name)){
 m.updateMatrix();let a=m.geometry;(batches[m.material.uuid]??=[]).push([m.material,(a.index?a.toNonIndexed():a).applyMatrix4(m.matrix)]);p.remove(m)}
 for(let list of Object.values(batches)){let m=new T.Mesh(mergeGeometries(list.map(a=>a[1])),list[0][0]);m.name=p.name+'_'+m.material.color.getHexString();p.add(m)}}
+if(!lang){
 let data=new Uint8Array(await new GLTFExporter().parseAsync(scene,{binary:true,trs:true}))
 fs.writeFileSync('PigPop.glb',data)
 let v=await validator.validateBytes(data);console.log(v.issues.numErrors,v.issues.numWarnings,v.issues.messages.slice(0,2),v.info.totalTriangleCount,data.length)
+}
 
 
 
