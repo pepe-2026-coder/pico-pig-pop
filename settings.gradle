@@ -1,0 +1,25 @@
+pluginManagement {
+    repositories {
+
+        gradlePluginPortal()
+        google()
+        mavenCentral()
+    }
+}
+
+include ':launcher', ':tuanjieLibrary'
+include 'tuanjieLibrary:xrmanifest.androidlib'
+include 'tuanjieLibrary:IconConfigurator.androidlib'
+
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+
+        google()
+        mavenCentral()
+        flatDir {
+            dirs "${project(':tuanjieLibrary').projectDir}/libs"
+        }
+    }
+}
